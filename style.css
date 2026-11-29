@@ -1,0 +1,82 @@
+/* backgroundColor: fundo da app e barra superior */
+.stApp,
+[data-testid="stAppViewContainer"],
+[data-testid="stHeader"] {
+    background-color: #000036 !important;
+}
+
+/* baseFontSize = 25 */
+html {
+    font-size: 15px;
+}
+
+/* textColor: texto a branco */
+.stApp,
+.stApp p,
+.stApp label,
+.stApp h1, .stApp h2, .stApp h3, .stApp h4, .stApp h5, .stApp h6,
+.stMarkdown {
+    color: #ffffff;
+}
+
+/* borderColor: linhas dos containers */
+div[data-testid="stVerticalBlockBorderWrapper"] {
+    border: 1px solid #ffffff;
+    border-radius: 0.5rem;
+}
+
+/* secondaryBackgroundColor: sidebar e inputs */
+[data-testid="stSidebar"],
+.stTextInput input,
+.stSelectbox [data-baseweb="select"] > div {
+    background-color: #13275c !important;
+    color: #ffffff;
+}
+
+/* Start button */
+.st-key-btn_start button {
+    background-color: #90ee90 !important;
+    border-color: #90ee90 !important;
+}
+.st-key-btn_start button:hover {
+    background-color: #4ee900 !important;
+    border-color: #4ee900 !important;
+}
+.st-key-btn_start button p {
+    color: white !important;
+}
+
+/* Quit Button */
+.st-key-btn_stop button {
+    background-color: #e53935 !important;
+    border-color: #e53935 !important;
+}
+.st-key-btn_stop button:hover {
+    background-color: #ff6f60 !important;
+    border-color: #ff6f60 !important;
+}
+.st-key-btn_stop button * {
+    background-color: transparent !important;
+    color: white !important;
+}
+
+.st-key-board {
+    position: relative;
+}
+
+.winner-msg {
+    position: absolute;     #permite nao interferir com a posição das células
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -400%); #centrar a mensagem no meio da grelha do jogo
+    z-index: 10;
+    padding: 1.5rem 3rem;
+    background: rgba(0, 0, 54, 0.92);
+    border: 3px solid #90ee90;
+    border-radius: 1rem;
+    font-size: 2.5rem;
+    font-weight: bold;
+    color: #ffffff;
+    white-space: nowrap;
+    text-align: center;
+}

@@ -6,74 +6,151 @@ Created on Thu Nov 12 19:43:32 2026
 """
 
 import streamlit as st
+import random
 
-st.markdown(
-    """
-    <style>
-    
-  
-    .stApp {
-        background-color: #12151C;
-        color: #FFFFFF;
-        text-alignment="center"
-    }
+from pathlib import Path
 
-    /* 2. Muda o fundo e a borda das caixas (st.container) */
-    div[data-testid="stVerticalBlockBorderWrapper"] {
-        background-color: #1B202B;
-        border: 5px solid #2E3646;
-        border-radius: 12px;
-    }
+def load_css(file):
+    path = Path(__file__).parent / file
+    st.markdown(f"<style>{path.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
+DIRECTIONS = {
+    "up": (-1, 0),
+    "down": (1, 0),
+    "left": (0, -1),
+    "right": (0, 1),
+}
 
-    div.stButton > button[kind="primary"] {
-        background-color: #00E676;      /* Verde vibrante */
-        color: #000000;                 /* Texto preto para alto contraste */
-        border: none;
-        border-radius: 8px;
-        height: 100px;
-        width: 100px;
-        font-size: 16px;
-        font-weight: 800;
-        font-size: 500;
-        letter-spacing: 5px;
-    }
-
-    div.stButton > button[kind="primary"]:hover {
-        background-color: #00C853;
-    
-
-    }
-    
-    
-    }
-    </style>
-    """,
-    
-    unsafe_allow_html=True,
-)
+st.set_page_config(layout="wide")
+load_css("style.css")
 
 if "game_on" not in st.session_state:
-  st.session_state.game_on = False
-    
-border = st.container()
+    st.session_state.game_on = False
 
-border.title("Burguer Hunting Game")
+border = st.container(border=True, horizontal_alignment="center")
 
-border.write("Whoever reaches the burguer first wins!!")
-border.write("Characters move upon voice commands")
+border.title("Burguer Hunting Game", text_alignment="center")
+
 
 if not st.session_state.game_on:
-    
-    start = border.button("START",type="primary")
+    border.write("Whoever reaches the burguer first wins!!")
+    border.write("Characters move upon voice commands")
+    border.image("capa.jpg")
+    start = border.button("START", key="btn_start", width=800)
 
     if start:
         st.session_state.game_on = True
         st.rerun()
 
-
 else:
-   
-    N=6
-    board = st.container(border=True)
-    board.title("Let's play")
+    st.write("First player to reach the burguer wins the game!")
+    layout = st.container(horizontal=True)
+    N = 15
+
+    board = layout.container(border=True, width=1000, horizontal_alignment="center", key="board")
+
+    # Initialize once (only runs on the first execution)
+    if "characters" not in st.session_state:
+        st.session_state.characters = {
+            "burger":  {"emoji": "🍔", "pos": (random.randrange(N), random.randrange(N))},
+            "player1": {"emoji": "🔴", "pos": (random.randrange(N), random.randrange(N))},
+            "player2": {"emoji": "🔵", "pos": (random.randrange(N), random.randrange(N))},
+            "player3": {"emoji": "🟢", "pos": (random.randrange(N), random.randrange(N))},
+        }
+    if "winner" not in st.session_state:
+        st.session_state.winner = None
+        
+
+    def move(name, dl, dc):
+        p = st.session_state.characters[name]
+        l, c = p["pos"]
+        nl, nc = l + dl, c + dc
+        
+        
+        # Outside the grid: don't move
+        if not (0 <= nl < N and 0 <= nc < N):
+            return
+
+        occupied = []  # list of the other players' positions
+        for n, other in st.session_state.characters.items():
+            if n not in (name, "burger"):
+                occupied.append(other["pos"])
+                
+        # Occupied cell: don't move
+        if (nl, nc) in occupied:
+            return
+        
+        p["pos"] = (nl, nc)
+        
+        # Reached the burger: game over
+        if p["pos"] == st.session_state.characters["burger"]["pos"]:
+            st.session_state.winner = name
+
+
+    def process_command(name, text):
+        command = text.strip().lower()  # strip() removes spaces and lower() makes it lowercase
+        if command in DIRECTIONS:
+            dl, dc = DIRECTIONS[command]
+            move(name, dl, dc)
+        else:
+            st.session_state.message = f"Command not recognized: '{text}'"
+
+    def on_submit():
+        process_command(
+            st.session_state.sel_character,
+            st.session_state.command_input,
+        )
+
+
+    def draw_grid():
+        # Map {position: emoji} to know what to draw in each cell
+        occupied = {p["pos"]: p["emoji"] for p in st.session_state.characters.values()}
+
+        for l in range(N):
+            columns = board.columns(N, gap="small")
+            for c, col in enumerate(columns):
+                content = occupied.get((l, c), "")
+                col.markdown(
+                    f"""<div style="height:3rem; display:flex;
+                    align-items:center; justify-content:center;
+                    font-size:2rem;">{content}</div>""",
+                    unsafe_allow_html=True,
+                )
+                
+        if st.session_state.winner:
+            label = st.session_state.winner.replace("player", "Player ")   # "player1" -> "Player 1"
+            board.markdown(
+                    f"<div class='winner-msg'>{label} won the game!</div>",
+                    unsafe_allow_html=True,
+                    )
+
+    draw_grid()
+
+    controls_menu = layout.container()
+
+    controls_menu.write(
+        "**Rules:**\n\n"
+        "Select your player when it's your turn. "
+        "To move your player just say the directions which you want your player to go:\n\n"
+        "**UP, DOWN, LEFT or RIGHT**"
+    )
+
+    # Player and move selection:
+    player_selected = controls_menu.selectbox("Your turn:", options=["player1", "player2", "player3"], key="sel_character")
+
+    movement = controls_menu.text_input("Make a move:")
+    st.session_state.command_input = movement
+
+    play = controls_menu.button("Move", on_click=on_submit, disabled=bool(st.session_state.winner)) #quando um player ganha o jogo este botão deixa de funcionar
+
+    if movement not in DIRECTIONS:
+        controls_menu.write(st.session_state.message)
+
+
+    quit_ = controls_menu.button("QUIT GAME", key="btn_stop")
+
+    if quit_:
+        st.session_state.game_on = False
+        st.session_state.pop("characters", None)
+        st.session_state.winner = None
+        st.rerun()
