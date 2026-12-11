@@ -164,8 +164,8 @@ else:
         # Player and move selection:
         player_selected = controls_menu.selectbox("Your turn:", options=["player1", "player2", "player3"], key="sel_character")
     
-        #movement = controls_menu.text_input("Make a move:")
-        #st.session_state.command_input = movement
+        movement = controls_menu.text_input("Make a move:")
+        st.session_state.command_input = movement
     
         if controls_menu.button("Make a Move", disabled=bool(st.session_state.winner)): #quando um player ganha o jogo este botão deixa de funcionar
             #if st.session_state['MyData']['MQTT_connected']: #ou para mover com os comandos click = on_submit
