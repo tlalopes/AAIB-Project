@@ -24,6 +24,9 @@ DIRECTIONS = {
 st.set_page_config(layout="wide")
 load_css("style.css")
 
+if "message" not in st.session_state:
+    st.session_state.message = ""
+
 if "game_on" not in st.session_state:
     st.session_state.game_on = False
 
@@ -45,18 +48,23 @@ if not st.session_state.game_on:
 else:
     st.write("First player to reach the burguer wins the game!")
     layout = st.container(horizontal=True)
-    N = 15
+    N = 5
 
-    board = layout.container(border=True, width=1000, horizontal_alignment="center", key="board")
+    board = layout.container(border=True, width=700, horizontal_alignment="center", key="board")
 
     # Initialize once (only runs on the first execution)
     if "characters" not in st.session_state:
+    # Gera todas as coordenadas possíveis (x, y) e sorteia 4 únicas
+        all_positions = [(x, y) for x in range(N) for y in range(N)]
+        positions = random.sample(all_positions, 4)
+
         st.session_state.characters = {
-            "burger":  {"emoji": "🍔", "pos": (random.randrange(N), random.randrange(N))},
-            "player1": {"emoji": "🔴", "pos": (random.randrange(N), random.randrange(N))},
-            "player2": {"emoji": "🔵", "pos": (random.randrange(N), random.randrange(N))},
-            "player3": {"emoji": "🟢", "pos": (random.randrange(N), random.randrange(N))},
-        }
+            "burger":  {"emoji": "🍔", "pos": positions[0]},
+            "player1": {"emoji": "🔴", "pos": positions[1]},
+            "player2": {"emoji": "🔵", "pos": positions[2]},
+            "player3": {"emoji": "🟢", "pos": positions[3]},
+            }
+    
     if "winner" not in st.session_state:
         st.session_state.winner = None
         
