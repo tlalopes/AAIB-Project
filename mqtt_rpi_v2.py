@@ -6,14 +6,7 @@ Created on Fri Dec 11 16:18:53 2026
 """
 
 # -*- coding: utf-8 -*-
-"""
-Created on Thu Dec  3 12:08:25 2026
-
-@author: Lenovo
-"""
-
-# -*- coding: utf-8 -*-
-# Speech_Recognition_MQTT_RPI.py
+# mqtt_rpi_v2.py
 
 print("Espera uma beca, o program tá starting pookie.")
 
