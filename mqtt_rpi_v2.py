@@ -31,7 +31,7 @@ fs = 22050
 lpc_order = 12
 broker = "192.168.1.98"  # MQTT broker IP
 
-model_path = os.path.join("model_v2", "model_v2.pkcls")
+model_path = os.path.join("model_v4_raw", "model_v4.pkcls")
 audio_file = "output.wav"
 
 """
