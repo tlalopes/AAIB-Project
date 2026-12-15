@@ -139,3 +139,8 @@ def mostrar_mqtt():
             st.error(f"Rejected: {last_pred.get('reason', 'invalid command')}")
         else:
             st.info(f"Last command: {pred_class} ({conf:.1%})")
+            
+            
+    if st.session_state['MyData']['needs_rerun']:
+        st.session_state['MyData']['needs_rerun'] = False
+        st.rerun(scope="app")  # <-- adicionar scope="app"
