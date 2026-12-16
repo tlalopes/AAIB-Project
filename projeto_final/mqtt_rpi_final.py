@@ -1,0 +1,287 @@
+# -*- coding: utf-8 -*-
+"""
+Created on Fri Dec 11 16:18:53 2026
+
+@author: Lenovo
+"""
+
+# -*- coding: utf-8 -*-
+# mqtt_rpi_final.py
+
+print("Calma, o programa está a iniciar...")
+
+# imports
+import os
+import json
+import time
+import pickle
+import sounddevice as sd
+from scipy.io import wavfile
+import threading as th
+import numpy as np
+import librosa
+import tsfel
+import Orange
+import paho.mqtt.client as mqtt
+from scipy.signal import butter, sosfiltfilt
+
+# configuration
+duration = 3
+fs_record = 48000
+fs = 48000
+lpc_order = 12
+broker = "192.168.1.98"  # MQTT broker IP
+
+model_path = os.path.join("modelo_final", "model_final_svm.pkcls")
+audio_file = "output.wav"
+
+# shared state for MQTT commands
+mqtt_cmd = ""
+acquiring = False
+topic_sub = ""
+topic_pub = ""
+
+
+# MQTT Thread Function
+def MQTT_TH(client):
+    def on_connect(client, userdata, flags, rc):
+        print("\tMQTT connected with result code " + str(rc))
+        client.subscribe(topic_sub + "/#")
+
+    def on_message(client, userdata, msg):
+        global mqtt_cmd, acquiring
+        payload = msg.payload.decode("utf-8", errors="ignore").strip().lower()
+        print("   --> " + msg.topic + " " + payload)
+        if payload == "start": # começar a aquisição
+            acquiring = True
+            mqtt_cmd = "start"
+        elif payload == "stop": # parar a aquisição
+            acquiring = False
+            mqtt_cmd = "stop"
+        #elif payload == "a":
+        #    mqtt_cmd = "a"
+        #elif payload == "q":
+        #    acquiring = False
+        #    mqtt_cmd = "q"
+
+    print("Initializing MQTT")
+    client.on_connect = on_connect
+    client.on_message = on_message
+    client.connect(broker, 1883, 60)
+    client.loop_forever()
+    print("MQTT link ended")
+
+# definimos a que tópico subescreve e pública. Ex.: projeto
+def MQTT_Connect():
+    global topic_sub
+    global topic_pub
+
+    topic_prefix = "AAIB/"
+    topic = input("topic to be used: ")
+    topic_sub = topic_prefix + topic + "/cmd"
+    topic_pub = topic_prefix + topic + "/data"
+    print("Subscribe topic: " + topic_sub)
+    print("Publish topic: " + topic_pub)
+
+    print("\tMQTT starting")
+    client = mqtt.Client()
+    mqtt_th = th.Thread(target=MQTT_TH, args=[client])
+    mqtt_th.start()
+    return client
+
+# enviar um JSON para o pc
+def publish_json(client, payload_dict):
+    client.publish(topic_pub, json.dumps(payload_dict))
+  
+# carregar o modelo
+def Model_Load():
+    with open(model_path, "rb") as model_file:
+        model = pickle.load(model_file)
+
+    raw_attrs = (
+        model.original_domain.attributes
+        if getattr(model, "original_domain", None) is not None
+        else model.domain.attributes
+    )
+    required_features = [var.name for var in raw_attrs]
+    classes = list(model.domain.class_var.values)
+    input_domain = Orange.data.Domain(raw_attrs)
+
+    print(f"Loaded model: {model.name}")
+    print(f"Expected features ({len(required_features)}): {required_features}")
+    print(f"Classes: {classes}\n")
+    return model, required_features, classes, input_domain
+
+def extract_features(s, fs, required_names, lpc_order=12):
+    
+    # apenas escolhe as features usadas pelo modelo para não estar
+    # constantemente a recolher todas as 38 features.
+    req_set = set(required_names)
+    vals = {}
+
+    # features do extract_features
+    if "spectral_centroid_mean" in req_set:
+        vals["spectral_centroid_mean"] = float(np.mean(librosa.feature.spectral_centroid(y=s, sr=fs)))
+    if "spectral_bandwidth_mean" in req_set:
+        vals["spectral_bandwidth_mean"] = float(np.mean(librosa.feature.spectral_bandwidth(y=s, sr=fs)))
+    if "spectral_rolloff_mean" in req_set:
+        vals["spectral_rolloff_mean"] = float(np.mean(librosa.feature.spectral_rolloff(y=s, sr=fs)))
+    if "energy_rms_mean" in req_set:
+        vals["energy_rms_mean"] = float(np.mean(librosa.feature.rms(y=s)))
+    if "pitch_mean" in req_set:
+        vals["pitch_mean"] = float(np.nanmean(librosa.yin(y=s, fmin=50, fmax=500)))
+    if "zero_crossing_mean" in req_set:
+        vals["zero_crossing_mean"] = float(np.mean(librosa.feature.zero_crossing_rate(y=s)))
+
+    # mfcc coefficients
+    if any(name.startswith("mfcc_") for name in req_set):
+        mfccs = librosa.feature.mfcc(y=s, sr=fs, n_mfcc=13)
+        mfccs_means = np.mean(mfccs, axis=1)
+        for i in range(1, 14):
+            vals[f"mfcc_{i}_mean"] = float(mfccs_means[i - 1])
+
+    # linear prediction coefficients
+    if any(name.startswith("lpc_") for name in req_set):
+        lpc_coeffs = librosa.lpc(y=s, order=lpc_order)
+        for i in range(1, lpc_order + 2):
+            vals[f"lpc_{i}"] = float(lpc_coeffs[i - 1])
+
+    # tsfel spectral features
+    if "tsfel_spec_decrease" in req_set:
+        vals["tsfel_spec_decrease"] = float(tsfel.feature_extraction.features.spectral_decrease(s, fs))
+    if "tsfel_spec_kurtosis" in req_set:
+        vals["tsfel_spec_kurtosis"] = float(tsfel.feature_extraction.features.spectral_kurtosis(s, fs))
+    if "tsfel_spec_skewness" in req_set:
+        vals["tsfel_spec_skewness"] = float(tsfel.feature_extraction.features.spectral_skewness(s, fs))
+    if "tsfel_spec_slope" in req_set:
+        vals["tsfel_spec_slope"] = float(tsfel.feature_extraction.features.spectral_slope(s, fs))
+    if "tsfel_spec_spread" in req_set:
+        vals["tsfel_spec_spread"] = float(tsfel.feature_extraction.features.spectral_spread(s, fs))
+    if "tsfel_spec_variation" in req_set:
+        vals["tsfel_spec_variation"] = float(tsfel.feature_extraction.features.spectral_variation(s, fs))
+
+    return [vals[name] for name in required_names]
+
+# gravação do áudio de 3s -> output.wav
+def record_audio():
+    print("Podes falar!!!")
+    audio = sd.rec(int(duration * fs_record), samplerate=fs_record, channels=1, dtype="int16")
+    sd.wait()
+    wavfile.write(audio_file, fs_record, audio)
+    print("Shhh! Estou a pensar...")
+
+# a mesma função usada no extract_features para identificar a parte do áudio que contém a palavra
+def extract_word_window(signal, fs, window_sec=0.6):
+    win_samples = int(window_sec * fs)
+    if len(signal) <= win_samples:
+        return signal
+
+    # Janela deslzante de 0.6s
+    energy = np.cumsum(signal.astype(np.float64) ** 2)
+    energy = np.insert(energy, 0, 0.0)
+    win_energy = energy[win_samples:] - energy[:-win_samples]
+    best_start = int(np.argmax(win_energy))
+    return signal[best_start : best_start + win_samples]
+
+
+def Classify(model, required_features, classes, input_domain):
+
+    # carregar ficheiro
+    signal, sr = librosa.load(audio_file, sr=fs, mono=True)
+
+    # remover offset + filtro passa-alto de 80Hz
+    signal = signal - np.mean(signal)
+    sos = butter(4, 80, btype="highpass", fs=fs, output="sos")
+    signal = sosfiltfilt(sos, signal).astype(np.float32)
+
+    # extrair as features do audio de 0.6s
+    s = extract_word_window(signal, fs, window_sec=0.6)
+
+    # Normalizar
+    peak = np.max(np.abs(s))
+    if peak > 0:
+        s = s / peak
+
+    feature_row = extract_features(s, fs, required_features, lpc_order)
+    
+    x = np.array([feature_row], dtype=float)
+    data_table = Orange.data.Table.from_numpy(input_domain, x)
+
+    # previsão + probabilidade
+    pred_idx = int(model(data_table)[0])
+    pred_probs = model(data_table, model.Probs)[0]
+
+    predicted_class = classes[pred_idx]
+    predicted_confidence = float(pred_probs[pred_idx])
+
+    return {
+        "type": "prediction",
+        "predicted_class": predicted_class,
+        "predicted_confidence": round(predicted_confidence, 4),
+        "timestamp": time.time()
+    }
+
+# Main
+if __name__ == "__main__":
+    
+    # carregar o modelos e a lista de features
+    model, required_features, classes, input_domain = Model_Load()
+
+    # Warm-up do librosa/Numba para não bloquear a 1ª aquisição
+    # Assim continua a demorar
+    print("A aquecer o extrator de features...")
+    dummy_signal = (np.random.randn(fs) * 0.01).astype(np.float32)
+    extract_features(dummy_signal, fs, required_features, lpc_order)
+    print("Warm-up concluído!")
+    
+    # Start MQTT connection
+    client = MQTT_Connect()
+
+    print("\nProgram Ready to receive MQTT commands (start / stop)")
+    while True:
+        cmd = mqtt_cmd
+        if cmd in ("start", "stop"):
+            mqtt_cmd = ""
+
+        #if cmd == "q":
+        #    publish_json(client, {"type": "status", "status": "terminated"})
+        #    print("program terminated")
+        #    break
+
+        if cmd == "stop": # parar a aquisição
+            publish_json(client, {"type": "status", "status": "stopped"})
+            print("acquisition stopped.")
+
+        if cmd == "start": # começar a aquisição
+            publish_json(client, {"type": "status", "status": "started"})
+            print("continuous acquisition started.")
+
+        #if cmd == "a" or acquiring:
+        #    publish_json(client, {"type": "status", "status": "recording"})
+        #    record_audio()
+        
+        if acquiring:
+            publish_json(client, {"type": "status", "status": "recording"})
+            record_audio()
+
+            # se mandar um stop enquanto está a adquirir, para a publicação
+            if not acquiring:
+                continue
+
+        # if user sent 'stop' or 'q' while recording, skip publishing a late command
+        #if mqtt_cmd in ("stop", "q"):
+        #    continue
+        
+            t0 = time.perf_counter()
+            result = Classify(model, required_features, classes, input_domain)
+            elapsed = time.perf_counter() - t0
+            print(
+                f"result: {result['predicted_class']} | conf={result['predicted_confidence']:.1%}"
+            )
+            print(f"Classify took {elapsed:.2f}s | result: {result['predicted_class']} ({result['predicted_confidence']:.1%})")
+            publish_json(client, result)
+
+        time.sleep(0.1)
+
+    client.disconnect()
+    print("Program Exit")
