@@ -64,6 +64,26 @@ div[data-testid="stVerticalBlockBorderWrapper"] {
     position: relative;
 }
 
+
+/* Start and Stop Button */
+.st-key-btn_control_but button {
+    background-color: #3399ff !important;
+    border-color: #3399ff !important;
+}
+.st-key-btn_control_but button:hover {
+    background-color: #66b3ff !important;
+    border-color: #66b3ff !important;
+}
+.st-key-btn_control_but button * {
+    background-color: transparent !important;
+    color: white !important;
+}
+
+.st-key-board {
+    position: relative;
+}
+
+
 .winner-msg {
     position: absolute;     #permite nao interferir com a posição das células
     top: 50%;

@@ -8,6 +8,11 @@ from streamlit.runtime.scriptrunner import add_script_run_ctx
 import threading as th
 import paho.mqtt.client as mqtt
 import json
+from pathlib import Path
+
+def load_css(file):
+    path = Path(__file__).parent / file
+    st.markdown(f"<style>{path.read_text(encoding='utf-8')}</style>", unsafe_allow_html=True)
 
 #MQTT Thread Function
 def MQTT_TH(client):
@@ -110,25 +115,30 @@ def mostrar_mqtt():
             thread.start() #starts thread that controls MQTT
     
     #aqcuisition
-    st.header("RPI Controls")
+
+def aquisition():
+    
+    menu1 = st.container()
+    
+    menu1.subheader("Controlos")
     disabled = not st.session_state['MyData']["MQTT_connected"]
     
+    menu1_1 = menu1.container(horizontal=True, key="btn_control_but")
     
-    if st.button('Start', disabled=disabled):
+    if menu1_1.button('Start', disabled=disabled):
         topic = st.session_state['MyData']['topic']
         st.session_state.mqttClient.publish(topic, 'start')
         
-    if st.button('Stop', disabled=disabled):
+    if menu1_1.button('Stop', disabled=disabled):
         topic = st.session_state['MyData']['topic']
         st.session_state.mqttClient.publish(topic, 'stop')
         
-    if st.button('Terminate RPI', disabled=disabled):
-        topic = st.session_state['MyData']['topic']
-        st.session_state.mqttClient.publish(topic, 'q')
+ 
     
     #display messages received in subscribed topic
-    st.header("RPI Status")
-    st.write(f"State: '{st.session_state['MyData']['rpi_status']}'")
+    menu2 = st.container(horizontal= False)
+    menu2.subheader("RPI Status")
+    menu2.write(f"State: '{st.session_state['MyData']['rpi_status']}'")
     #st.text('Message: ' + st.session_state['MyData']['Message'])
     
     last_pred = st.session_state['MyData']['last_prediction']
